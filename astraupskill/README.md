@@ -8,11 +8,11 @@ The source snapshots in [snapshots](snapshots) are byte copies of the original f
 
 The intended learning result is a reviewable invariant: a request may be malformed, a legacy cart row may be hostile, or stock may change before the conditional update. In each case the response is bounded and the durable state is either unchanged or contains the complete successful order. The app's demo JWT secret and default database remain development conveniences; production authentication, payment authorization, and a cross-process test are outside this slice.
 
-Source references for the exercises are [cart.js](../server/src/routes/cart.js), [orders.js](../server/src/routes/orders.js), [cartValidation.js](../server/src/services/cartValidation.js), and the focused [cart-validation.test.mjs](../server/tests/cart-validation.test.mjs). Compare them with the corresponding files in [snapshots](snapshots) when reviewing the patch. The exact evidence records live in the project checks directory referenced by the staged spec.
+Source references for the exercises are [cart.js](../server/src/routes/cart.js), [orders.js](../server/src/routes/orders.js), [cartValidation.js](../server/src/services/cartValidation.js), and the focused [cart-validation.test.mjs](../server/tests/cart-validation.test.mjs). Compare them with the corresponding files in [snapshots](snapshots) when reviewing the patch. The evidence summaries are the JSON files in [evidence](evidence); see [VERIFICATION.md](VERIFICATION.md).
 
 ## Prerequisites and glossary
 
-**Prerequisites:** JavaScript ES modules and Express routers; SQL `INSERT`, `UPDATE` and `WHERE`; 400, 401 and 409; Node's test runner. The `buildsql` course here is a natural predecessor for the data modelling.
+**Prerequisites:** JavaScript ES modules and Express routers; SQL `INSERT`, `UPDATE` and `WHERE`; 400, 401 and 409; Node's test runner. A separate SQL course is useful before this one for the data modelling, but none is included in this repository.
 
 | term | meaning | where in this project |
 | --- | --- | --- |
@@ -31,4 +31,4 @@ Source references for the exercises are [cart.js](../server/src/routes/cart.js),
 
 ## Follow the implementation
 
-Read the [checkout service](../server/src/services/checkout.js), [validator](../server/src/services/cartValidation.js), and [complete regression fixture](../server/tests/cart-validation.test.mjs) alongside the nine chapters. The [verification record](VERIFICATION.md) includes the final six-test result and client build, with local logs. Start with malformed cart input, then follow persisted-state preflight, successful checkout and finally the injected second-line failure. Explain exactly which writes happened in each trace before discussing atomicity.
+Read the [checkout service](../server/src/services/checkout.js), [validator](../server/src/services/cartValidation.js), and [complete regression fixture](../server/tests/cart-validation.test.mjs) alongside the nine chapters. The [verification record](VERIFICATION.md) includes the final six-test result and client build, recorded as JSON summaries. Start with malformed cart input, then follow persisted-state preflight, successful checkout and finally the injected second-line failure. Explain exactly which writes happened in each trace before discussing atomicity.

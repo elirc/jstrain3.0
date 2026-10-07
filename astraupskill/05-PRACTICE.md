@@ -22,25 +22,28 @@
 
 VERIFICATION lists them as limits; they are your next two tests. Both go in `server/tests/cart-validation.test.mjs`, which already builds a temporary database and an app.
 
-**Accumulated-total overflow.** Two cart lines whose quantities are each valid but whose product of price and quantity, summed, exceeds `Number.MAX_SAFE_INTEGER`. Skeleton:
+**Accumulated-total overflow.** Prices are REAL dollars (`products.price REAL`, `orders.total REAL`), so the total is a float, not an integer count of cents. `totalForCart` (`server/src/services/cartValidation.js:25-37`) rejects only a *non-finite* total. The existing suite already covers that case with `price = 1e308`. What it does not reject is a finite total too large to hold cents exactly. Price 9,007,199,255 × quantity 1,000,000 returns 9,007,199,255,000,000, which is above `Number.MAX_SAFE_INTEGER`, and no error is thrown (checked 2026-10-06 by calling `totalForCart` directly; that file has no imports, so plain `node` runs it). Decide on a business ceiling, for example "an order total must stay below $1,000,000". Enforce it in `totalForCart`, then write the test:
 
 ```js
-test('checkout refuses a cart whose total is not a safe integer', () => {
-  // arrange: a product priced 9_007_199_254 (cents) and a cart line with quantity 1_000_000, plus a second line
-  // act: totalForCart(lines)  -> expect it to throw or return a rejection, never a float
-  // assert: the order table is empty and stock is unchanged
+test('checkout refuses a total above the business ceiling', () => {
+  // arrange: one product priced 9_007_199_255 with stock 2_000_000; a cart line with quantity 1_000_000
+  // act: POST /api/orders through createOrderRouter, as the existing tests do
+  // assert: 400 with /Invalid total/, orders and order_items empty, stock and cart unchanged
 });
 ```
 
-**Forced zero-row conditional UPDATE.** Make the `UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?` match no row (set stock below the quantity between the read and the write, using a second prepared statement inside the same test), and assert the checkout reports the conflict and rolls back the order row it already inserted. Skeleton:
+**Forced zero-row conditional UPDATE.** The obvious arrangement does *not* reach the conditional write. Lowering stock before checkout is caught by the preflight: the cart `SELECT` inside the transaction (`checkout.js:12-18`) reads the new stock, and `totalForCart` → `validateCartLine` throws at `cartValidation.js:20` before any `INSERT`. To make `UPDATE … WHERE id = ? AND stock >= ?` (`checkout.js:31-33`) match zero rows, stock has to change *between* the line insert and the decrement. A trigger does that inside the same transaction, the same technique the suite already uses for `fail_order_line`:
 
 ```js
-test('a zero-row stock update rolls back the whole checkout', () => {
-  // arrange: seed product stock 5, cart quantity 5; then run UPDATE products SET stock = 4 WHERE id = ? before calling checkout
-  // act: createOrder.immediate(userId)
-  // assert: orders count is 0, cart_items unchanged, stock still 4
+test('a zero-row stock update rolls back the whole checkout', async () => {
+  // arrange: product 1 stock 5, cart quantity 5, then
+  // database.exec("CREATE TRIGGER steal AFTER INSERT ON order_items BEGIN UPDATE products SET stock = 0 WHERE id = NEW.product_id; END;");
+  // act: POST /api/orders through createOrderRouter
+  // assert: 400 /Insufficient stock/, orders and order_items count 0, stock still 5, cart row still present
 });
 ```
+
+Both arrangements were run on 2026-10-06 against the real `checkout.js`, using Node's built-in `node:sqlite` behind a ten-line `transaction()` shim instead of better-sqlite3. Both end with the same rows. They differ in where the error is thrown: `cartValidation.js:20` for the preflight case and `checkout.js:39` for the trigger case. So assert the thrown location or the call path, not only the final state, or the test cannot tell which guard did the work.
 
 Write the prediction for each before running; the second one is the proof that the conditional write, not the earlier read, is the guard.
 
